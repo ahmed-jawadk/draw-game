@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy game config --ignore-missing-imports --strict
+      - run: python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  # Builds the production images and smoke-tests the full stack (Caddy -> Daphne -> Redis).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare .env (plain HTTP on :80 for the test)
+        run: |
+          cp .env.production.example .env
+          sed -i 's/^SITE_ADDRESS=.*/SITE_ADDRESS=:80/' .env
+          sed -i 's/^DJANGO_ALLOWED_HOSTS=.*/DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1/' .env
+          sed -i "s/^DJANGO_SECRET_KEY=.*/DJANGO_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')/" .env
+      - name: Validate Caddyfile
+        run: docker run --rm -e SITE_ADDRESS=:80 -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Build and start
+        run: docker compose -f docker-compose.prod.yml up -d --build --wait --wait-timeout 120
+      - name: Smoke test through Caddy
+        run: |
+          curl -fsS http://localhost/api/health
+          curl -fsS http://localhost/room/ABC234 | grep -q 'id="app"'
+          curl -fsSI http://localhost/ | grep -i '^content-security-policy:'
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: http://localhost' \
+            http://localhost/ws/game/ || true)
+          echo "WebSocket handshake: $code"; test "$code" = "101"
+          bad=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://evil.example' \
+            http://localhost/ws/game/ || true)
+          echo "Foreign-origin handshake: $bad"; test "$bad" = "403"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs
+      - name: Stop
+        if: always()
+        run: docker compose -f docker-compose.prod.yml down -v

@@ -1,0 +1,46 @@
+# Production web server for Let's Draw.
+#
+# SITE_ADDRESS   your domain, e.g. "draw.example.com" -> Caddy obtains and renews a
+#                Let's Encrypt certificate automatically (ports 80 + 443 must be open).
+#                Use "http://localhost" or ":80" to serve plain HTTP (testing only).
+# BACKEND        where Daphne listens (the compose service name by default).
+# SITE_ROOT      the built frontend (dist/), baked into the image at /srv.
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# WebSocket + API -> Daphne. Caddy upgrades WebSocket connections automatically
+	# and sets X-Forwarded-For / X-Forwarded-Proto.
+	@backend path /ws/* /api/*
+	handle @backend {
+		reverse_proxy {$BACKEND:backend:8000}
+	}
+
+	# Everything else: the single-page app. Unknown paths (e.g. /room/ABC123 invite
+	# links) fall back to index.html so the Vue router can handle them.
+	handle {
+		root * {$SITE_ROOT:/srv}
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@html not path /assets/*
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		# HSTS only takes effect over HTTPS (browsers ignore it on plain-http test setups).
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss://{hostport} ws://{hostport}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

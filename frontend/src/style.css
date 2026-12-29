@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+
+/* Phone held sideways (wide but very short). Keep in sync with LANDSCAPE_PHONE in lib/media.ts. */
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 500px));
+
+@theme {
+  --font-sans: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, monospace;
+
+  --color-cream: #fff8ec;
+  --color-paper: #fffdf8;
+  --color-ink: #1f1b3a;
+  --color-ink-soft: #5b5675;
+  --color-coral: #ff6b6b;
+  --color-sun: #ffd166;
+  --color-mint: #2ec4a0;
+  --color-sky: #4cc9f0;
+  --color-grape: #7b61ff;
+
+  --shadow-pop: 4px 4px 0 0 var(--color-ink);
+  --shadow-pop-sm: 2px 2px 0 0 var(--color-ink);
+
+  --animate-pop-in: pop-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  --animate-stamp: stamp 320ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  --animate-glow: glow 1.4s ease-in-out infinite;
+  --animate-reveal: reveal 520ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+  --animate-wiggle: wiggle 600ms ease-in-out;
+  --animate-float: float 3s ease-in-out infinite;
+
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(-8px) scale(0.94); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes stamp {
+    0% { opacity: 0; transform: scale(1.8) rotate(-12deg); }
+    100% { opacity: 1; transform: scale(1) rotate(-6deg); }
+  }
+  @keyframes glow {
+    0%, 100% { box-shadow: 4px 4px 0 0 var(--color-ink), 0 0 0 0 rgb(46 196 160 / 0.55); }
+    50% { box-shadow: 4px 4px 0 0 var(--color-ink), 0 0 0 6px rgb(46 196 160 / 0); }
+  }
+  @keyframes reveal {
+    0% { opacity: 0; transform: scale(0.6) rotate(-4deg); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(0); }
+    25% { transform: rotate(-3deg); }
+    75% { transform: rotate(3deg); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    min-height: 100%;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent; /* no grey flash on tap; buttons have :active feedback */
+    -webkit-text-size-adjust: 100%; /* no font inflation in landscape */
+    overscroll-behavior: none; /* no pull-to-refresh (reloads mid-turn) and no swipe-to-go-back (leaves the game) */
+  }
+  body {
+    background-color: var(--color-cream);
+    background-image: radial-gradient(rgb(31 27 58 / 0.07) 1px, transparent 1px);
+    background-size: 18px 18px;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  #app {
+    /* viewport-fit=cover lets the page run under the notch / home indicator: pad content back in. */
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+  }
+  button,
+  [role="button"],
+  [role="radio"] {
+    cursor: pointer;
+    touch-action: manipulation; /* no double-tap-zoom wait */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em); /* below 16px iOS zooms the page on focus */
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border-2 border-ink bg-paper shadow-pop;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-ink px-4 py-2.5 font-bold shadow-pop-sm
+    transition-[transform,box-shadow] duration-100 select-none
+    active:translate-x-0.5 active:translate-y-0.5 active:shadow-none
+    disabled:opacity-50 disabled:active:translate-x-0 disabled:active:translate-y-0 disabled:active:shadow-pop-sm;
+}
+@utility btn-primary {
+  @apply btn bg-coral text-white;
+}
+@utility btn-secondary {
+  @apply btn bg-sun text-ink;
+}
+@utility btn-ghost {
+  @apply btn bg-paper text-ink;
+}
+@utility input {
+  @apply w-full rounded-xl border-2 border-ink bg-white px-4 py-2.5 text-base font-semibold outline-none
+    placeholder:font-normal placeholder:text-ink-soft/60 focus:ring-4 focus:ring-sky/40;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-extrabold tracking-wider text-ink-soft uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
